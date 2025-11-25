@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="settings-management">
+    <h2>系统设置</h2>
+    
+    <!-- 告警阈值设置 -->
+    <div class="settings-card">
+        <h3>告警阈值设置</h3>
+        <form id="thresholdForm">
+            <div class="form-group">
+                <label>CPU使用率告警阈值 (%):</label>
+                <input type="number" id="cpuThreshold" name="cpu" value="{{ thresholds.cpu }}" min="0" max="100" step="1" required>
+                <small>当CPU使用率超过此值时触发告警</small>
+            </div>
+            
+            <div class="form-group">
+                <label>内存使用率告警阈值 (%):</label>
+                <input type="number" id="memoryThreshold" name="memory" value="{{ thresholds.memory }}" min="0" max="100" step="1" required>
+                <small>当内存使用率超过此值时触发告警</small>
+            </div>
+            
+            <div class="form-group">
+                <label>磁盘使用率告警阈值 (%):</label>
+                <input type="number" id="diskThreshold" name="disk" value="{{ thresholds.disk }}" min="0" max="100" step="1" required>
+                <small>当磁盘使用率超过此值时触发告警</small>
+            </div>
+            
+            <button type="submit" class="btn-primary">保存设置</button>
+        </form>
+    </div>
+
+    <!-- 数据管理 -->
+    <div class="settings-card">
+        <h3>数据管理</h3>
+        <div class="data-actions">
+            <a href="/api/export/csv" class="btn-export">导出监控数据 (CSV)</a>
+            <p class="help-text">导出最近50条监控记录，包含所有主机的CPU、内存、磁盘使用率等数据</p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// 保存阈值设置
+document.getElementById('thresholdForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    
+    const formData = {
+        cpu: parseFloat(document.getElementById('cpuThreshold').value),
+        memory: parseFloat(document.getElementById('memoryThreshold').value),
+        disk: parseFloat(document.getElementById('diskThreshold').value)
+    };
+    
+    try {
+        const response = await fetch('/api/settings/thresholds', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(formData)
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            alert('阈值设置保存成功！');
+        } else {
+            alert('保存失败: ' + result.message);
+        }
+    } catch (error) {
+        alert('保存失败: ' + error.message);
+    }
+});
+</script>
+{% endblock %}

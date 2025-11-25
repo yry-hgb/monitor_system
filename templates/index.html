@@ -1,0 +1,277 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="monitor-dashboard">
+    <h2>服务器监控大屏</h2>
+    
+    <div class="dashboard-controls">
+        <button id="refreshBtn" class="btn-primary">手动刷新数据</button>
+        <button id="autoRefreshBtn" class="btn-secondary">自动刷新: 关闭</button>
+        <a href="/api/export/csv" class="btn-export">导出CSV</a>
+        <a href="/dashboard" class="btn btn-primary">查看详细仪表盘</a>
+    </div>
+
+    <!-- 告警显示区域 -->
+    {% if alerts %}
+    <div class="alerts-container">
+        <h3> 系统告警</h3>
+        {% for alert in alerts %}
+        <div class="alert-item alert-{{ alert.level }}">
+            <strong>{{ alert.host }}</strong>: {{ alert.message }}
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <div id="metricsContainer" class="metrics-container">
+        {% if metrics %}
+            <div class="metrics-cards">
+                {% for metric in metrics %}
+                <div class="metric-card">
+                    <h3>{{ metric.hostname }}</h3>
+                    <div class="metric-grid">
+                        <!-- CPU使用率进度条 -->
+                        <div class="metric-item">
+                            <div class="metric-label">CPU使用率:</div>
+                            <div class="progress-container">
+                                <div class="progress-bar">
+                                    <div class="progress-fill {% if metric.cpu_usage > thresholds.cpu %}progress-high{% elif metric.cpu_usage > 60 %}progress-medium{% else %}progress-normal{% endif %}" 
+                                         style="width: {{ metric.cpu_usage }}%"></div>
+                                </div>
+                                <span class="progress-value {% if metric.cpu_usage > thresholds.cpu %}value-high{% elif metric.cpu_usage > 60 %}value-medium{% endif %}">
+                                    {{ "%.1f"|format(metric.cpu_usage) }}%
+                                </span>
+                            </div>
+                            {% if metric.cpu_usage > thresholds.cpu %}
+                            <div class="alert-indicator"> 超过阈值 {{ thresholds.cpu }}%</div>
+                            {% endif %}
+                        </div>
+
+                        <!-- 内存使用率进度条 -->
+                        <div class="metric-item">
+                            <div class="metric-label">内存使用率:</div>
+                            <div class="progress-container">
+                                <div class="progress-bar">
+                                    <div class="progress-fill {% if metric.memory_usage > thresholds.memory %}progress-high{% elif metric.memory_usage > 70 %}progress-medium{% else %}progress-normal{% endif %}" 
+                                         style="width: {{ metric.memory_usage }}%"></div>
+                                </div>
+                                <span class="progress-value {% if metric.memory_usage > thresholds.memory %}value-high{% elif metric.memory_usage > 70 %}value-medium{% endif %}">
+                                    {{ "%.1f"|format(metric.memory_usage) }}%
+                                </span>
+                            </div>
+                            {% if metric.memory_usage > thresholds.memory %}
+                            <div class="alert-indicator"> 超过阈值 {{ thresholds.memory }}%</div>
+                            {% endif %}
+                        </div>
+
+                        <!-- 磁盘使用率进度条 -->
+                        <div class="metric-item">
+                            <div class="metric-label">磁盘使用率:</div>
+                            <div class="progress-container">
+                                <div class="progress-bar">
+                                    <div class="progress-fill {% if metric.disk_usage > thresholds.disk %}progress-high{% elif metric.disk_usage > 80 %}progress-medium{% else %}progress-normal{% endif %}" 
+                                         style="width: {{ metric.disk_usage }}%"></div>
+                                </div>
+                                <span class="progress-value {% if metric.disk_usage > thresholds.disk %}value-high{% elif metric.disk_usage > 80 %}value-medium{% endif %}">
+                                    {{ "%.1f"|format(metric.disk_usage) }}%
+                                </span>
+                            </div>
+                            {% if metric.disk_usage > thresholds.disk %}
+                            <div class="alert-indicator"> 超过阈值 {{ thresholds.disk }}%</div>
+                            {% endif %}
+                        </div>
+                        <!-- 系统负载 -->
+                        <div class="metric-item">
+                            <div class="metric-label">系统负载:</div>
+                            <div class="load-value">
+                                {{ "%.2f"|format(metric.load_avg['1min']) }}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="metric-time">
+                        更新时间: {{ metric.timestamp }}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="no-metrics">
+                <p>暂无监控数据，请先<a href="{{ url_for('hosts_management') }}">添加主机</a></p>
+            </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let autoRefreshInterval = null;
+
+// 手动刷新数据
+document.getElementById('refreshBtn').addEventListener('click', refreshMetrics);
+
+// 自动刷新切换
+document.getElementById('autoRefreshBtn').addEventListener('click', function() {
+    if (autoRefreshInterval) {
+        clearInterval(autoRefreshInterval);
+        autoRefreshInterval = null;
+        this.textContent = '自动刷新: 关闭';
+        this.classList.remove('btn-primary');
+        this.classList.add('btn-secondary');
+    } else {
+        autoRefreshInterval = setInterval(refreshMetrics, 5000);
+        this.textContent = '自动刷新: 开启';
+        this.classList.remove('btn-secondary');
+        this.classList.add('btn-primary');
+    }
+});
+
+// 刷新监控数据
+async function refreshMetrics() {
+    try {
+        const response = await fetch('/api/metrics');
+        const data = await response.json();
+        
+        if (data.metrics && data.metrics.length > 0) {
+            updateMetricsDisplay(data.metrics, data.alerts);
+        }
+    } catch (error) {
+        console.error('刷新数据失败:', error);
+    }
+}
+
+// 更新数据显示
+function updateMetricsDisplay(metrics, alerts) {
+    const container = document.getElementById('metricsContainer');
+    
+    if (metrics.length === 0) {
+        container.innerHTML = '<div class="no-metrics"><p>暂无监控数据，请先<a href="/hosts">添加主机</a></p></div>';
+        return;
+    }
+    
+    // 更新告警显示
+    updateAlertsDisplay(alerts);
+    
+    let html = '<div class="metrics-cards">';
+    
+    metrics.forEach(metric => {
+        const cpuThreshold = 80;
+        const memoryThreshold = 85;
+        const diskThreshold = 90;
+        
+        html += `
+            <div class="metric-card">
+                <h3>${metric.hostname}</h3>
+                <div class="metric-grid">
+                    <!-- CPU使用率进度条 -->
+                    <div class="metric-item">
+                        <div class="metric-label">CPU使用率:</div>
+                        <div class="progress-container">
+                            <div class="progress-bar">
+                                <div class="progress-fill ${getProgressClass(metric.cpu_usage, cpuThreshold)}" 
+                                     style="width: ${Math.min(metric.cpu_usage, 100)}%"></div>
+                            </div>
+                            <span class="progress-value ${getValueClass(metric.cpu_usage, cpuThreshold)}">
+                                ${metric.cpu_usage.toFixed(1)}%
+                            </span>
+                        </div>
+                        ${metric.cpu_usage > cpuThreshold ? `<div class="alert-indicator">⚠️ 超过阈值 ${cpuThreshold}%</div>` : ''}
+                    </div>
+
+                    <!-- 内存使用率进度条 -->
+                    <div class="metric-item">
+                        <div class="metric-label">内存使用率:</div>
+                        <div class="progress-container">
+                            <div class="progress-bar">
+                                <div class="progress-fill ${getProgressClass(metric.memory_usage, memoryThreshold)}" 
+                                     style="width: ${Math.min(metric.memory_usage, 100)}%"></div>
+                            </div>
+                            <span class="progress-value ${getValueClass(metric.memory_usage, memoryThreshold)}">
+                                ${metric.memory_usage.toFixed(1)}%
+                            </span>
+                        </div>
+                        ${metric.memory_usage > memoryThreshold ? `<div class="alert-indicator">⚠️ 超过阈值 ${memoryThreshold}%</div>` : ''}
+                    </div>
+
+                    <!-- 磁盘使用率进度条 -->
+                    <div class="metric-item">
+                        <div class="metric-label">磁盘使用率:</div>
+                        <div class="progress-container">
+                            <div class="progress-bar">
+                                <div class="progress-fill ${getProgressClass(metric.disk_usage, diskThreshold)}" 
+                                     style="width: ${Math.min(metric.disk_usage, 100)}%"></div>
+                            </div>
+                            <span class="progress-value ${getValueClass(metric.disk_usage, diskThreshold)}">
+                                ${metric.disk_usage.toFixed(1)}%
+                            </span>
+                        </div>
+                        ${metric.disk_usage > diskThreshold ? `<div class="alert-indicator">⚠️ 超过阈值 ${diskThreshold}%</div>` : ''}
+                    </div>
+
+                    <!-- 系统负载 -->
+                    <div class="metric-item">
+                        <div class="metric-label">系统负载:</div>
+                        <div class="load-value">
+                            ${metric.load_avg['1min'].toFixed(2)}
+                        </div>
+                    </div>
+                </div>
+                <div class="metric-time">
+                    更新时间: ${metric.timestamp}
+                </div>
+            </div>
+        `;
+    });
+    
+    html += '</div>';
+    container.innerHTML = html;
+}
+
+// 更新告警显示
+function updateAlertsDisplay(alerts) {
+    const alertsContainer = document.querySelector('.alerts-container');
+    
+    if (alerts && alerts.length > 0) {
+        let alertsHtml = '<h3> 系统告警</h3>';
+        alerts.forEach(alert => {
+            alertsHtml += `
+                <div class="alert-item alert-${alert.level}">
+                    <strong>${alert.host}</strong>: ${alert.message}
+                </div>
+            `;
+        });
+        
+        if (alertsContainer) {
+            alertsContainer.innerHTML = alertsHtml;
+        } else {
+            // 插入告警容器
+            const dashboard = document.querySelector('.monitor-dashboard');
+            const controls = document.querySelector('.dashboard-controls');
+            const newAlertsContainer = document.createElement('div');
+            newAlertsContainer.className = 'alerts-container';
+            newAlertsContainer.innerHTML = alertsHtml;
+            dashboard.insertBefore(newAlertsContainer, controls.nextSibling);
+        }
+    } else if (alertsContainer) {
+        alertsContainer.remove();
+    }
+}
+
+// 根据使用率获取进度条CSS类
+function getProgressClass(usage, threshold) {
+    if (usage > threshold) return 'progress-high';
+    if (usage > 60) return 'progress-medium';
+    return 'progress-normal';
+}
+
+// 根据使用率获取数值CSS类
+function getValueClass(usage, threshold) {
+    if (usage > threshold) return 'value-high';
+    if (usage > 60) return 'value-medium';
+    return '';
+}
+
+// 页面加载时刷新一次数据
+document.addEventListener('DOMContentLoaded', refreshMetrics);
+</script>
+{% endblock %}

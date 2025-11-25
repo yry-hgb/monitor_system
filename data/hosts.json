@@ -1,0 +1,23 @@
+[
+  {
+    "ip": "172.19.0.1",
+    "username": "root",
+    "password": "123456",
+    "port": "22",
+    "name": "Web\u670d\u52a1\u5668"
+  },
+  {
+    "ip": "172.18.0.1",
+    "username": "root",
+    "password": "123456",
+    "port": "22",
+    "name": "Web\u670d\u52a1\u5668"
+  },
+  {
+    "ip": "172.21.0.1",
+    "username": "root",
+    "password": "123456",
+    "port": "22",
+    "name": "Web\u670d\u52a1\u5668"
+  }
+]
