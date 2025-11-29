@@ -120,6 +120,30 @@ body {
     text-decoration: none;
 }
 
+/* 大型导出按钮 */
+.btn-export-large {
+    background: #28a745;
+    color: white;
+    border: none;
+    padding: 1rem 2rem;
+    border-radius: 8px;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-block;
+    font-size: 1.1rem;
+    transition: all 0.3s;
+    font-weight: 600;
+    text-align: center;
+}
+
+.btn-export-large:hover {
+    background: #218838;
+    transform: translateY(-2px);
+    box-shadow: 0 6px 12px rgba(40, 167, 69, 0.3);
+    color: white;
+    text-decoration: none;
+}
+
 /* 监控大屏样式 */
 .monitor-dashboard h2 {
     margin-bottom: 2rem;

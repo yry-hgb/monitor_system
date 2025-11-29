@@ -1,8 +1,18 @@
 {% extends "base.html" %}
 
+
 {% block content %}
 <div class="settings-management">
     <h2>系统设置</h2>
+    
+     <!-- 数据导出部分 -->
+     <div class="settings-card">
+        <h3>数据导出</h3>
+        <div class="data-actions">
+            <a href="/api/export/csv" class="btn-export-large">导出监控数据 (CSV)</a>
+            <p class="help-text">导出所有主机的监控数据，包含CPU、内存、磁盘使用率等信息</p>
+        </div>
+    </div>
     
     <!-- 告警阈值设置 -->
     <div class="settings-card">

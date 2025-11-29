@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, jsonify, redirect, url_for, send_file, send_from_directory
+from flask import Flask, render_template, request, jsonify, redirect, url_for, send_file, send_from_directory, session
 import json
 import os
 import csv
@@ -8,6 +8,9 @@ from ssh_monitor import SSHMonitor
 from database import Database
 
 app = Flask(__name__)
+app.secret_key = 'monitor-system-secret-key-2024'  # 重要：必须设置secret_key
+
+# 初始化数据库
 db = Database()
 monitor = SSHMonitor()
 
@@ -25,6 +28,62 @@ ALERT_THRESHOLDS = {
 
 # 确保数据目录存在
 os.makedirs('data', exist_ok=True)
+
+# 登录相关功能
+def check_login():
+    """检查用户是否登录"""
+    return session.get('logged_in', False)
+
+def get_current_user():
+    """获取当前用户"""
+    return session.get('username', 'Guest')
+
+def login_required(f):
+    """登录要求装饰器"""
+    from functools import wraps
+    
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if not check_login():
+            return redirect(url_for('login', next=request.url))
+        return f(*args, **kwargs)
+    return decorated_function
+
+# 密码验证函数
+def verify_user(username, password):
+    """验证用户登录"""
+    # 简单硬编码验证
+    if username == 'admin' and password == 'admin123':
+        return True
+    return False
+
+# 登录页面路由
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+    """登录页面"""
+    # 如果已经登录，直接跳转到首页
+    if check_login():
+        return redirect(url_for('index'))
+    
+    if request.method == 'POST':
+        username = request.form.get('username')
+        password = request.form.get('password')
+        
+        if verify_user(username, password):
+            session['logged_in'] = True
+            session['username'] = username
+            next_page = request.args.get('next')
+            return redirect(next_page or url_for('index'))
+        else:
+            return render_template('login.html', error='用户名或密码错误')
+    
+    return render_template('login.html')
+
+@app.route('/logout')
+def logout():
+    """退出登录"""
+    session.clear()
+    return redirect(url_for('login'))
 
 def check_alerts(metrics):
     """检查监控数据是否触发告警"""
@@ -63,6 +122,7 @@ def check_alerts(metrics):
     return alerts
 
 @app.route('/')
+@login_required
 def index():
     """监控大屏首页"""
     hosts = db.get_all_hosts()
@@ -82,9 +142,11 @@ def index():
                          hosts=hosts, 
                          metrics=metrics, 
                          alerts=alerts,
-                         thresholds=ALERT_THRESHOLDS)
+                         thresholds=ALERT_THRESHOLDS,
+                         current_user=get_current_user())
 
 @app.route('/dashboard')
+@login_required
 def dashboard():
     """监控仪表盘页面 - 包含ECharts图表"""
     print("🚀 /dashboard 路由被访问!")
@@ -101,26 +163,19 @@ def dashboard():
             return f"模板文件不存在: {template_path}", 500
             
         print("✅ 模板文件存在，开始渲染...")
-        return render_template('dashboard.html', hosts=hosts, thresholds=ALERT_THRESHOLDS)
+        return render_template('dashboard.html', 
+                             hosts=hosts, 
+                             thresholds=ALERT_THRESHOLDS, 
+                             current_user=get_current_user())
         
     except Exception as e:
         print(f"❌ 渲染错误: {str(e)}")
         import traceback
         traceback.print_exc()
         return f"渲染错误: {str(e)}", 500
-        
-@app.route('/hosts')
-def hosts_management():
-    """主机管理页面"""
-    hosts = db.get_all_hosts()
-    return render_template('hosts.html', hosts=hosts)
 
-@app.route('/settings')
-def settings():
-    """设置页面"""
-    return render_template('settings.html', thresholds=ALERT_THRESHOLDS)
-    
 @app.route('/api/metrics/history/<ip>')
+@login_required
 def get_host_metrics_history(ip):
     """获取指定主机的历史监控数据（用于图表）"""
     metrics = db.get_host_metrics(ip, limit=60)  # 获取最近60条数据
@@ -140,6 +195,7 @@ def get_host_metrics_history(ip):
     return jsonify(chart_data)
 
 @app.route('/api/metrics/realtime')
+@login_required
 def get_realtime_metrics():
     """获取实时监控数据（用于图表实时更新）"""
     hosts = db.get_all_hosts()
@@ -159,7 +215,21 @@ def get_realtime_metrics():
     
     return jsonify(realtime_data)
 
+@app.route('/hosts')
+@login_required
+def hosts_management():
+    """主机管理页面"""
+    hosts = db.get_all_hosts()
+    return render_template('hosts.html', hosts=hosts, current_user=get_current_user())
+
+@app.route('/settings')
+@login_required
+def settings():
+    """设置页面"""
+    return render_template('settings.html', thresholds=ALERT_THRESHOLDS, current_user=get_current_user())
+
 @app.route('/api/hosts', methods=['POST'])
+@login_required
 def add_host():
     """添加主机API"""
     data = request.form
@@ -183,12 +253,14 @@ def add_host():
         return jsonify({'success': False, 'message': f'连接错误: {str(e)}'})
 
 @app.route('/api/hosts/<ip>', methods=['DELETE'])
+@login_required
 def delete_host(ip):
     """删除主机API"""
     db.delete_host(ip)
     return jsonify({'success': True, 'message': '主机删除成功！'})
-
+    
 @app.route('/api/metrics')
+@login_required
 def get_metrics():
     """获取监控数据API"""
     hosts = db.get_all_hosts()
@@ -218,24 +290,14 @@ def get_metrics():
     })
 
 @app.route('/api/metrics/<ip>')
+@login_required
 def get_host_metrics(ip):
     """获取指定主机的监控数据"""
     metrics = db.get_host_metrics(ip, limit=50)  # 增加限制到50条用于图表显示
     return jsonify(metrics)
 
-@app.route('/debug')
-def debug_routes():
-    """调试路由信息"""
-    routes = []
-    for rule in app.url_map.iter_rules():
-        routes.append({
-            'endpoint': rule.endpoint,
-            'methods': list(rule.methods),
-            'path': str(rule)
-        })
-    return jsonify(routes)
-
 @app.route('/api/export/csv')
+@login_required
 def export_csv():
     """导出监控数据为CSV"""
     hosts = db.get_all_hosts()
@@ -274,6 +336,7 @@ def export_csv():
     )
 
 @app.route('/api/settings/thresholds', methods=['POST'])
+@login_required
 def update_thresholds():
     """更新告警阈值"""
     global ALERT_THRESHOLDS
@@ -289,4 +352,4 @@ def update_thresholds():
     return jsonify({'success': True, 'message': '阈值更新成功', 'thresholds': ALERT_THRESHOLDS})
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5001, debug=True)
+    app.run(host='0.0.0.0', port=5002, debug=True)

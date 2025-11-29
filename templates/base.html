@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>服务器监控系统</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <style>
         * {
             margin: 0;
@@ -22,7 +23,12 @@
             max-width: 1200px;
             margin: 0 auto;
             display: flex;
-            justify-content: center;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 1rem;
+        }
+        .nav-links {
+            display: flex;
             gap: 2rem;
         }
         .nav-link {
@@ -38,6 +44,34 @@
         .nav-link.active {
             background-color: #3498db;
         }
+        .user-info {
+            color: white;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+        .user-info a {
+            color: white;
+            text-decoration: none;
+            padding: 0.5rem 1rem;
+            border: 1px solid white;
+            border-radius: 4px;
+            transition: background-color 0.3s;
+        }
+        .user-info a:hover {
+            background-color: rgba(255,255,255,0.1);
+        }
+        .login-link {
+            color: white;
+            text-decoration: none;
+            padding: 0.5rem 1rem;
+            border: 1px solid white;
+            border-radius: 4px;
+            transition: background-color 0.3s;
+        }
+        .login-link:hover {
+            background-color: rgba(255,255,255,0.1);
+        }
         .container {
             max-width: 1200px;
             margin: 0 auto;
@@ -48,10 +82,21 @@
 <body>
     <nav class="navbar">
         <div class="nav-container">
-            <a href="/" class="nav-link">监控大屏</a>
-            <a href="/dashboard" class="nav-link">监控图表</a>
-            <a href="/hosts" class="nav-link">主机管理</a>
-            <a href="/settings" class="nav-link">系统设置</a>
+            <div class="nav-links">
+                <a href="/" class="nav-link">监控大屏</a>
+                <a href="/dashboard" class="nav-link">监控图表</a>
+                <a href="/hosts" class="nav-link">主机管理</a>
+                <a href="/settings" class="nav-link">系统设置</a>
+            </div>
+            
+            {% if current_user and current_user != 'Guest' %}
+            <div class="user-info">
+                <span>欢迎, {{ current_user }}</span>
+                <a href="{{ url_for('logout') }}">退出</a>
+            </div>
+            {% else %}
+            <a href="{{ url_for('login') }}" class="login-link">登录</a>
+            {% endif %}
         </div>
     </nav>
     
